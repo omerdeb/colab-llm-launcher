@@ -59,7 +59,7 @@ Options:
   --port <port>                            Local tunnel port (default: ${LOCAL_PORT})
   --remote-port <port>                     Remote server port (default: ${REMOTE_PORT})
   --session <name>                         Colab session name (default: ${SESSION})
-  --high-mem                               Request high-RAM shape (A100 only; auto-handled)
+  --high-mem                               Request high-RAM A100; auto then falls back to standard A100
   --bg                                     Run local SSH tunnel in background once ready
   -h, --help                               Show this help message
 EOF
@@ -330,13 +330,15 @@ ensure_session() {
     auto)
       if (( HIGH_MEM == 1 )); then
         echo "[launch] --gpu auto: probing A100 (--high-mem -> standard), then G4, then L4."
-      fi
-      try_allocate_once "A100" 1 1 || rc=$?
-      if (( rc == 0 )); then return 0; fi
-      if (( rc == 2 )); then
-        echo "[launch] High-RAM shape rejected for A100; falling back once to standard A100..."
+        try_allocate_once "A100" 1 1 || rc=$?
+        if (( rc == 0 )); then return 0; fi
+        if (( rc == 2 )); then
+          echo "[launch] High-RAM shape rejected for A100; falling back once to standard A100..."
+        else
+          echo "[launch] High-RAM allocation failed for A100; falling back once to standard A100..."
+        fi
       else
-        echo "[launch] High-RAM allocation failed for A100; falling back once to standard A100..."
+        echo "[launch] --gpu auto: probing standard A100, then G4, then L4."
       fi
       if try_allocate_once "A100" 0 0; then return 0; fi
 

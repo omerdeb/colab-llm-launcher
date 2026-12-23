@@ -30,7 +30,7 @@ List all supported models and presets directly in the terminal:
 
 1. **Session Reuse:** `launch.sh` first queries `colab status -s <session>` and reattaches directly if the VM is already running.
 2. **Quota-Safe Multi-GPU Allocation (`--gpu auto`):** Probes GPUs in deterministic order without retry loops (`COLAB_CLI_ASSIGN_RETRIES=0`) and aborts immediately on `429` / `401` / `403` / quota / entitlement errors:
-   - `A100 --high-mem` (single fallback to standard `A100` if the high-mem shape is rejected)
+   - Standard `A100` by default; with `--high-mem`, try `A100 --high-mem` first and fall back once to standard `A100` if the high-RAM shape fails
    - `G4` (without `--high-mem`)
    - `L4` (without `--high-mem`)
 3. **Hardware-Aware Remote Provisioning (`remote_provision.sh`):**
@@ -89,7 +89,7 @@ cd colab-llm-launcher
 | `--port`, `-p` | `18100` | Local loopback port (`127.0.0.1`) |
 | `--remote-port` | `8090` | Remote server port on the Colab VM |
 | `--session`, `-s` | `glm53-own` | Colab session name |
-| `--high-mem` | off | Request High-RAM VM shape (ignored for `G4`/`L4`) |
+| `--high-mem` | off | Request a high-RAM A100 shape; in `auto`, try it before standard A100 (ignored for `G4`/`L4`) |
 | `--bg` | off | Leave SSH tunnel running in background once `/v1/models` is ready |
 
 ### `./tunnel.sh`
