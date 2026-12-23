@@ -834,7 +834,7 @@ provision_maya_native_model() {
 
   if [[ ! -f "${CONFIG_PATH}" ]]; then
     local fallback_cfg
-    fallback_cfg="$(ls -1t "${MAYA_DIR}"/maya-*.json 2>/dev/null | head -n1 || true)"
+    fallback_cfg="$(find "${MAYA_DIR}" -maxdepth 1 -name 'maya-*.json' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n1 | cut -d' ' -f2- || true)"
     [[ -n "${fallback_cfg}" && -f "${fallback_cfg}" ]] || die "Expected Maya config not found after setup: ${CONFIG_PATH}"
     CONFIG_PATH="${fallback_cfg}"
   fi

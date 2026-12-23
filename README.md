@@ -102,6 +102,21 @@ Reconnect only the local SSH tunnel to an active session:
 
 Runtime PID and log files are written to `/tmp/glm53-colab-<session>-<port>.pid` and `/tmp/glm53-colab-<session>-<port>.log`.
 
+**Environment overrides:**
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SESSION` | `glm53-own` | Colab session name |
+| `LOCAL_PORT` | `18100` | Local loopback port (`127.0.0.1`) |
+| `REMOTE_PORT` | `8090` | Remote server port on the Colab VM |
+| `WAIT_TIMEOUT` | `120` | Max wait seconds for `/v1/models` 200 OK |
+| `COLAB_SSH_KEY` | `~/.ssh/id_ed25519_colab` | Path to ed25519 SSH key |
+| `COLAB_BIN` | `~/.local/bin/colab` | Path to `google-colab-cli` binary |
+| `READY_TIMEOUT` | `1200` | Max wait seconds for server readiness (used by `remote_provision.sh`) |
+| `HOST` | `127.0.0.1` | Bind address (used by `test_api.sh`) |
+| `PORT` | `18100` | Local port (used by `test_api.sh`) |
+| `TIMEOUT` | `240` | Request timeout seconds (used by `test_api.sh`) |
+
 ## Connecting Clients (Web UI, OpenAI & Claude Code)
 
 ### Web UI

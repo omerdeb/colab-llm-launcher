@@ -338,10 +338,10 @@ ensure_session() {
       else
         echo "[launch] High-RAM allocation failed for A100; falling back once to standard A100..."
       fi
-      try_allocate_once "A100" 0 0 && return 0 || true
+      if try_allocate_once "A100" 0 0; then return 0; fi
 
-      try_allocate_once "G4" 0 0 && return 0 || true
-      try_allocate_once "L4" 0 0 && return 0 || true
+      if try_allocate_once "G4" 0 0; then return 0; fi
+      if try_allocate_once "L4" 0 0; then return 0; fi
       ;;
     A100)
       if (( HIGH_MEM == 1 )); then
@@ -352,16 +352,16 @@ ensure_session() {
         else
           echo "[launch] High-RAM allocation failed for A100; falling back once to standard A100..."
         fi
-        try_allocate_once "A100" 0 0 && return 0 || true
+        if try_allocate_once "A100" 0 0; then return 0; fi
       else
-        try_allocate_once "A100" 0 0 && return 0 || true
+        if try_allocate_once "A100" 0 0; then return 0; fi
       fi
       ;;
     G4|L4)
       if (( HIGH_MEM == 1 )); then
         echo "[launch] Note: --high-mem is not used for ${GPU}; allocating ${GPU} without --high-mem."
       fi
-      try_allocate_once "$GPU" 0 0 && return 0 || true
+      if try_allocate_once "$GPU" 0 0; then return 0; fi
       ;;
   esac
 

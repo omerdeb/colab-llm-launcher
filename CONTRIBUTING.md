@@ -12,7 +12,13 @@ CI runs on every push to `main` and every pull request via `.github/workflows/ci
    bash -n ./*.sh tests/*.sh
    ```
 
-2. **Offline smoke tests:**
+2. **ShellCheck static analysis:**
+
+   ```bash
+   shellcheck ./*.sh tests/*.sh
+   ```
+
+3. **Offline smoke tests:**
 
    ```bash
    bash tests/smoke_test.sh
@@ -20,11 +26,13 @@ CI runs on every push to `main` and every pull request via `.github/workflows/ci
 
    `tests/smoke_test.sh` validates shell syntax across all scripts, unit-tests `is_hard_stop_error` from `launch.sh`, and verifies key safety/regression invariants in `remote_provision.sh` and `tunnel.sh`.
 
-3. **Optional static analysis (if `shellcheck` is installed locally):**
+4. **Full offline test suite (matches CI):**
 
    ```bash
-   shellcheck ./*.sh tests/*.sh
+   for t in tests/test_*.sh; do bash "$t"; done
    ```
+
+   Runs all `tests/test_*.sh` scripts: `test_launch.sh`, `test_tunnel.sh`, `test_stop.sh`, `test_api_script.sh`, and `test_smoke.sh` (if present).
 
 ## Live API Smoke Test (Optional)
 
@@ -48,4 +56,4 @@ Never commit `/tmp/glm53-colab-*` runtime files, session logs, SSH keys, or pers
 
 - Branch off `main` with a descriptive prefix (`fix/...`, `feat/...`, `docs/...`, `ci/...`).
 - Keep PRs focused and atomic.
-- Include a concise summary of what changed, which offline checks (`bash -n`, `bash tests/smoke_test.sh`) ran, and any related issue reference (e.g. `Fixes #123`).
+- Include a concise summary of what changed, which offline checks (`bash -n`, `shellcheck`, `bash tests/smoke_test.sh`, `for t in tests/test_*.sh; do bash "$t"; done`) ran, and any related issue reference (e.g. `Fixes #123`).

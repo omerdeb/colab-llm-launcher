@@ -52,7 +52,7 @@ if ! [[ "$TIMEOUT" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk "BEGIN { exit ($TIMEOUT >
 fi
 
 BASE_URL="http://${HOST}:${PORT}"
-echo "=== GLM-5.3 API Smoke Test (${BASE_URL}) ==="
+echo "=== Colab LLM API Smoke Test (${BASE_URL}) ==="
 
 python3 - "$BASE_URL" "$TIMEOUT" <<'PY'
 import json

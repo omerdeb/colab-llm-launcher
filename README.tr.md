@@ -96,6 +96,21 @@ cd colab-llm-launcher
 
 PID ve log dosyaları çalışma zamanı betiklerinde `/tmp/glm53-colab-<session>-<port>.pid` ve `/tmp/glm53-colab-<session>-<port>.log` yollarında tutulur.
 
+**Ortam değişkeni üzeri yeniler (Environment overrides):**
+
+| Değişken | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `SESSION` | `glm53-own` | Colab oturum adı |
+| `LOCAL_PORT` | `18100` | Yerel port (`127.0.0.1`) |
+| `REMOTE_PORT` | `8090` | Colab VM üzerindeki port |
+| `WAIT_TIMEOUT` | `120` | `/v1/models` 200 OK için max bekleme saniyesi |
+| `COLAB_SSH_KEY` | `~/.ssh/id_ed25519_colab` | ed25519 SSH anahtarı yolu |
+| `COLAB_BIN` | `~/.local/bin/colab` | `google-colab-cli` binary yolu |
+| `READY_TIMEOUT` | `1200` | Sunucu hazır olana kadar max bekleme (remote_provision.sh kullanır) |
+| `HOST` | `127.0.0.1` | Bağlanılacak adres (test_api.sh kullanır) |
+| `PORT` | `18100` | Yerel port (test_api.sh kullanır) |
+| `TIMEOUT` | `240` | İstek zaman aşımı saniyesi (test_api.sh kullanır) |
+
 ## Bağlantı Ayarları (Web UI, OpenAI & Claude Code)
 
 Tünel hazır olduğunda `tunnel.sh` otomatik algılanan model adıyla kopyala-yapıştır komutları yazdırır:

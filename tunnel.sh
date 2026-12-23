@@ -181,6 +181,7 @@ cleanup_existing_tunnel() {
   fi
 }
 
+# shellcheck disable=SC2317
 run_tunnel_loop() {
   local ssh_pid=""
   local stop_requested=0
@@ -274,7 +275,7 @@ try:
             sys.exit(0)
 except Exception:
     pass
-print("glm-5.3-flash")
+print("colab-llm")
 PY
 }
 
@@ -319,7 +320,7 @@ print_endpoints() {
   cat <<EOF
 
 ====================================================================
-GLM-5.3-Flash Colab Tunnel Ready
+Colab LLM Tunnel Ready
 ====================================================================
 Session      : ${SESSION}
 Tunnel PID   : ${pid_display} (${PID_FILE})
@@ -331,15 +332,15 @@ Web UI:
 
 OpenAI-compatible API:
   export OPENAI_BASE_URL="http://127.0.0.1:${LOCAL_PORT}/v1"
-  export OPENAI_API_KEY="not-needed"
+  export OPENAI_API_KEY="sk-local"
   curl -s http://127.0.0.1:${LOCAL_PORT}/v1/chat/completions \\
     -H "Content-Type: application/json" \\
-    -d '{"model":"${model_id}","messages":[{"role":"user","content":"Merhaba!"}],"max_tokens":128}'
+    -d '{"model":"${model_id}","messages":[{"role":"user","content":"Hello!"}],"max_tokens":128}'
 
 Anthropic / Claude Code:
   export ANTHROPIC_BASE_URL="http://127.0.0.1:${LOCAL_PORT}"
-  export ANTHROPIC_AUTH_TOKEN="not-needed"
-  export ANTHROPIC_API_KEY="not-needed"
+  export ANTHROPIC_AUTH_TOKEN="sk-local"
+  export ANTHROPIC_API_KEY="sk-local"
   claude --model "${model_id}"
 
 Stop & Release Colab GPU (stop billing):

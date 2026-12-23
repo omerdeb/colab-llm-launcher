@@ -66,7 +66,10 @@ kill_pid_tree() {
 
 echo "[stop] Stopping local tunnels for session '${SESSION}'..."
 shopt -s nullglob
-pid_files=( "/tmp/glm53-colab-${SESSION}-${LOCAL_PORT}.pid" /tmp/glm53-colab-${SESSION}-*.pid )
+pid_files=()
+for pf in "/tmp/glm53-colab-${SESSION}-${LOCAL_PORT}.pid" "/tmp/glm53-colab-${SESSION}-"*.pid; do
+  [[ -e "$pf" ]] && pid_files+=("$pf")
+done
 shopt -u nullglob
 
 declare -A seen_files=()
