@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 COLAB_BIN="${COLAB_BIN:-$HOME/.local/bin/colab}"
 KEY="${COLAB_SSH_KEY:-$HOME/.ssh/id_ed25519_colab}"
-SESSION="${SESSION:-glm53-own}"
+SESSION="${SESSION-glm53-own}"
 LOCAL_PORT="${LOCAL_PORT:-18100}"
 REMOTE_PORT="${REMOTE_PORT:-8090}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-120}"
@@ -70,6 +70,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if ! [[ "$SESSION" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "[tunnel] Invalid --session '${SESSION}'. Allowed characters: letters, digits, '.', '_' and '-'" >&2
+  exit 2
+fi
 
 validate_port() {
   local p="$1" label="$2"

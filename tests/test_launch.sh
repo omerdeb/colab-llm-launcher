@@ -21,4 +21,18 @@ expect_exit 2 --port 0
 expect_exit 2 --remote-port 70000
 expect_exit 2 --port
 expect_exit 2 --bogus-flag
+
+# Session name validation (#20): reject empty/slash/whitespace with exit 2
+expect_exit 2 --session ""
+expect_exit 2 --session "../x"
+expect_exit 2 --session "a/b"
+expect_exit 2 --session "a b"
+rc=0; SESSION="" "$L" >/dev/null 2>&1 || rc=$?
+[[ "$rc" == "2" ]] || { echo "FAIL empty SESSION env -> exit $rc (expected 2)" >&2; exit 1; }
+rc=0; SESSION="a b" "$L" >/dev/null 2>&1 || rc=$?
+[[ "$rc" == "2" ]] || { echo "FAIL invalid SESSION env -> exit $rc (expected 2)" >&2; exit 1; }
+# Valid dotted name passes validation (fails later on missing Colab CLI)
+rc=0; COLAB_BIN="/nonexistent/colab-cli" "$L" --session dev.v1-test >/dev/null 2>&1 || rc=$?
+[[ "$rc" == "1" ]] || { echo "FAIL valid session dev.v1-test -> exit $rc (expected 1)" >&2; exit 1; }
+
 echo "test_launch.sh ok"
