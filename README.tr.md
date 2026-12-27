@@ -23,7 +23,7 @@ Desteklenen modelleri terminalde görmek için:
 
 1. **Mevcut Oturumu Yeniden Kullanma:** `launch.sh` önce `colab status -s <session>` çalıştırır; oturum zaten açıksa yeni VM ayırmadan doğrudan bağlanır.
 2. **Güvenli Çoklu GPU Seçimi (`--gpu auto`):** Yeni VM gerektiğinde G4 yoğunluğunu atlayacak şekilde şu sırayla tek deneme yapar:
-   - `A100 --high-mem` (şekil reddedilirse tek seferlik standart `A100` fallback)
+   - Varsayılan olarak standart `A100`; `--high-mem` ile önce `A100 --high-mem` denenir ve yüksek RAM şekli başarısız olursa tek seferlik standart `A100` fallback yapılır
    - `G4` (`--high-mem` olmadan)
    - `L4` (`--high-mem` olmadan)
    - **Ban / Kota Koruması:** Her zaman `COLAB_CLI_ASSIGN_RETRIES=0` kullanır, döngüyle tekrar denemez ve `429` / `401` / `403` / kota / yetki hatalarında anında durur.
@@ -83,7 +83,7 @@ cd colab-llm-launcher
 | `--port`, `-p` | `18100` | Yerel port (`127.0.0.1`) |
 | `--remote-port` | `8090` | Colab VM üzerindeki port |
 | `--session`, `-s` | `glm53-own` | Colab oturum adı |
-| `--high-mem` | kapalı | Yüksek RAM şekli iste (`G4`/`L4` için otomatik yoksayılır) |
+| `--high-mem` | kapalı | Yüksek RAM A100 şekli iste; `auto` modunda standart A100'den önce denenir (`G4`/`L4` için yoksayılır) |
 | `--bg` | kapalı | `/v1/models` hazır olunca tüneli arka planda bırakır |
 
 ### `./tunnel.sh`
