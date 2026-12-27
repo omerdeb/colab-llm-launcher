@@ -4,11 +4,24 @@ set -euo pipefail
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-18100}"
 TIMEOUT="${TIMEOUT:-240}"
+MODEL_OVERRIDE=""
+MODEL_SET=0
+STREAM=0
+JSON_OUTPUT=0
 
 usage() {
   cat <<'EOF'
-Usage: test_api.sh [--port PORT] [--host HOST] [--timeout SECONDS]
+Usage: test_api.sh [--port PORT] [--host HOST] [--timeout SECONDS] [--model ID] [--stream] [--json]
 Environment overrides: PORT (default 18100), HOST (default 127.0.0.1), TIMEOUT (default 240)
+
+Options:
+  --port PORT         Local port to connect to (default: 18100)
+  --host HOST         Host to connect to (default: 127.0.0.1)
+  --timeout SECONDS   Request timeout in seconds (default: 240)
+  --model ID          Override auto-detected model ID (must be non-empty)
+  --stream            Test SSE streaming on /v1/chat/completions
+  --json              Output machine-readable JSON summary
+  -h, --help          Show this help message
 EOF
 }
 
@@ -25,6 +38,20 @@ while [[ $# -gt 0 ]]; do
     --timeout)
       TIMEOUT="${2:?missing value for --timeout}"
       shift 2
+      ;;
+    --model)
+      [[ $# -lt 2 ]] && { echo "ERROR: missing value for --model" >&2; exit 2; }
+      MODEL_OVERRIDE="$2"
+      MODEL_SET=1
+      shift 2
+      ;;
+    --stream)
+      STREAM=1
+      shift
+      ;;
+    --json)
+      JSON_OUTPUT=1
+      shift
       ;;
     -h|--help)
       usage
@@ -50,11 +77,18 @@ if ! [[ "$TIMEOUT" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk "BEGIN { exit ($TIMEOUT >
   echo "ERROR: invalid --timeout: $TIMEOUT" >&2
   exit 2
 fi
+if [[ "$MODEL_SET" -eq 1 ]] && [[ -z "${MODEL_OVERRIDE// }" ]]; then
+  echo "ERROR: --model requires non-empty ID" >&2
+  exit 2
+fi
 
+# Validate --model override against a mock server is not possible here; validation happens in Python
 BASE_URL="http://${HOST}:${PORT}"
-echo "=== GLM-5.3 API Smoke Test (${BASE_URL}) ==="
+if [[ "$JSON_OUTPUT" -eq 0 ]]; then
+  echo "=== GLM-5.3 API Smoke Test (${BASE_URL}) ==="
+fi
 
-python3 - "$BASE_URL" "$TIMEOUT" <<'PY'
+python3 - "$BASE_URL" "$TIMEOUT" "$MODEL_OVERRIDE" "$STREAM" "$JSON_OUTPUT" <<'PY'
 import json
 import sys
 import time
@@ -63,11 +97,15 @@ import urllib.request
 
 base_url = sys.argv[1].rstrip("/")
 timeout_s = float(sys.argv[2])
+model_override = sys.argv[3] if sys.argv[3] != "" else None
+stream = sys.argv[4] == "1"
+json_output = sys.argv[5] == "1"
 
+results = []
 
-def http_json(method: str, path: str, payload=None, extra_headers=None):
+def http_json(method: str, path: str, payload=None, extra_headers=None, stream_mode=False):
     url = f"{base_url}{path}"
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "text/event-stream"} if stream_mode else {"Accept": "application/json"}
     data = None
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
@@ -78,9 +116,24 @@ def http_json(method: str, path: str, payload=None, extra_headers=None):
     t0 = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            elapsed = time.monotonic() - t0
-            return resp.status, json.loads(raw), elapsed
+            if stream_mode and resp.headers.get("Content-Type", "").startswith("text/event-stream"):
+                chunks = []
+                for line in resp:
+                    decoded = line.decode("utf-8", errors="replace")
+                    if decoded.startswith("data: "):
+                        data_str = decoded[6:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        try:
+                            chunks.append(json.loads(data_str))
+                        except json.JSONDecodeError:
+                            pass
+                elapsed = time.monotonic() - t0
+                return resp.status, chunks, elapsed
+            else:
+                raw = resp.read().decode("utf-8", errors="replace")
+                elapsed = time.monotonic() - t0
+                return resp.status, json.loads(raw), elapsed
     except urllib.error.HTTPError as exc:
         elapsed = time.monotonic() - t0
         body = exc.read().decode("utf-8", errors="replace")
@@ -92,7 +145,8 @@ def http_json(method: str, path: str, payload=None, extra_headers=None):
 
 
 # 1. GET /v1/models
-print(f"[1/3] GET {base_url}/v1/models")
+if not json_output:
+    print(f"[1/3] GET {base_url}/v1/models")
 status, models_body, models_elapsed = http_json("GET", "/v1/models")
 if status != 200:
     raise RuntimeError(f"Expected HTTP 200 from /v1/models, got {status}")
@@ -106,15 +160,23 @@ model_id = first_model.get("id")
 if not isinstance(model_id, str) or not model_id.strip():
     raise RuntimeError(f"/v1/models first item missing 'id': {first_model}")
 
+if model_override:
+    if not any(m.get("id") == model_override for m in models_data if isinstance(m, dict)):
+        raise RuntimeError(f"--model '{model_override}' not found in /v1/models")
+    model_id = model_override
+
 model_status = (first_model.get("status") or {}).get("value")
 if model_status == "unloaded":
     raise RuntimeError(f"Served model '{model_id}' reports status=unloaded")
 
 ctx_len = first_model.get("context_length") or (first_model.get("meta") or {}).get("n_ctx")
-print(f"  PASS: HTTP {status} ({models_elapsed:.2f}s), model_id={model_id!r}, context_length={ctx_len}")
+if not json_output:
+    print(f"  PASS: HTTP {status} ({models_elapsed:.2f}s), model_id={model_id!r}, context_length={ctx_len}")
+results.append({"endpoint": "/v1/models", "status": status, "elapsed": models_elapsed, "model": model_id})
 
 # 2. POST /v1/chat/completions
-print(f"[2/3] POST {base_url}/v1/chat/completions")
+if not json_output:
+    print(f"[2/3] POST {base_url}/v1/chat/completions" + (" [streaming]" if stream else ""))
 openai_payload = {
     "model": model_id,
     "messages": [
@@ -126,47 +188,85 @@ openai_payload = {
     "max_tokens": 4096,
     "temperature": 0.2,
 }
-status, oa_body, oa_elapsed = http_json("POST", "/v1/chat/completions", payload=openai_payload)
+if stream:
+    openai_payload["stream"] = True
+stream_headers = {"Accept": "text/event-stream"} if stream else None
+status, oa_body, oa_elapsed = http_json("POST", "/v1/chat/completions", payload=openai_payload, stream_mode=stream, extra_headers=stream_headers)
 if status != 200:
     raise RuntimeError(f"Expected HTTP 200 from /v1/chat/completions, got {status}")
 
-choices = oa_body.get("choices")
-if not isinstance(choices, list) or not choices:
-    raise RuntimeError(f"/v1/chat/completions missing choices: {oa_body}")
+if stream:
+    chunks = oa_body
+    if not chunks:
+        raise RuntimeError("/v1/chat/completions streaming returned no chunks")
+    full_content = ""
+    finish_reason = None
+    completion_tokens = 0
+    for chunk in chunks:
+        choices = chunk.get("choices", [])
+        if choices:
+            delta = choices[0].get("delta", {})
+            if delta.get("content"):
+                full_content += delta["content"]
+            if delta.get("finish_reason"):
+                finish_reason = delta["finish_reason"]
+    if not full_content.strip():
+        raise RuntimeError(f"/v1/chat/completions streaming returned empty content: {chunks}")
+    content = full_content.strip()
+    completion_tokens = len(content.split())  # rough estimate
+    prompt_tokens = 0
+    tok_per_s = completion_tokens / oa_elapsed if oa_elapsed > 0 else 0
+    preview = " ".join(content.split())
+    if len(preview) > 160:
+        preview = preview[:157] + "..."
+    if not json_output:
+        print(
+            f"  PASS: HTTP {status}, elapsed={oa_elapsed:.2f}s, "
+            f"completion_tokens~={completion_tokens}, tok/s={tok_per_s:.2f}"
+        )
+        print(f"  Reply: {preview}")
+    results.append({"endpoint": "/v1/chat/completions", "status": status, "elapsed": oa_elapsed, "stream": True, "completion_tokens": completion_tokens})
+else:
+    choices = oa_body.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise RuntimeError(f"/v1/chat/completions missing choices: {oa_body}")
 
-msg = choices[0].get("message") or {}
-if msg.get("role") != "assistant":
-    raise RuntimeError(f"/v1/chat/completions unexpected role: {msg}")
+    msg = choices[0].get("message") or {}
+    if msg.get("role") != "assistant":
+        raise RuntimeError(f"/v1/chat/completions unexpected role: {msg}")
 
-content = (msg.get("content") or "").strip()
-reasoning = (msg.get("reasoning_content") or "").strip()
-if not content:
-    raise RuntimeError(
-        f"/v1/chat/completions returned empty assistant content "
-        f"(finish_reason={choices[0].get('finish_reason')!r}, reasoning_len={len(reasoning)}): {oa_body}"
-    )
+    content = (msg.get("content") or "").strip()
+    reasoning = (msg.get("reasoning_content") or "").strip()
+    if not content:
+        raise RuntimeError(
+            f"/v1/chat/completions returned empty assistant content "
+            f"(finish_reason={choices[0].get('finish_reason')!r}, reasoning_len={len(reasoning)}): {oa_body}"
+        )
 
-usage = oa_body.get("usage") or {}
-completion_tokens = usage.get("completion_tokens")
-prompt_tokens = usage.get("prompt_tokens")
-if not isinstance(completion_tokens, int) or completion_tokens <= 0:
-    raise RuntimeError(f"/v1/chat/completions missing positive integer usage.completion_tokens: {usage}")
-if oa_elapsed <= 0:
-    raise RuntimeError(f"Invalid elapsed time: {oa_elapsed}")
+    usage = oa_body.get("usage") or {}
+    completion_tokens = usage.get("completion_tokens")
+    prompt_tokens = usage.get("prompt_tokens")
+    if not isinstance(completion_tokens, int) or completion_tokens <= 0:
+        raise RuntimeError(f"/v1/chat/completions missing positive integer usage.completion_tokens: {usage}")
+    if oa_elapsed <= 0:
+        raise RuntimeError(f"Invalid elapsed time: {oa_elapsed}")
 
-tok_per_s = completion_tokens / oa_elapsed
-preview = " ".join(content.split())
-if len(preview) > 160:
-    preview = preview[:157] + "..."
-print(
-    f"  PASS: HTTP {status}, elapsed={oa_elapsed:.2f}s, "
-    f"prompt_tokens={prompt_tokens}, completion_tokens={completion_tokens}, "
-    f"tok/s={tok_per_s:.2f}"
-)
-print(f"  Reply: {preview}")
+    tok_per_s = completion_tokens / oa_elapsed
+    preview = " ".join(content.split())
+    if len(preview) > 160:
+        preview = preview[:157] + "..."
+    if not json_output:
+        print(
+            f"  PASS: HTTP {status}, elapsed={oa_elapsed:.2f}s, "
+            f"prompt_tokens={prompt_tokens}, completion_tokens={completion_tokens}, "
+            f"tok/s={tok_per_s:.2f}"
+        )
+        print(f"  Reply: {preview}")
+    results.append({"endpoint": "/v1/chat/completions", "status": status, "elapsed": oa_elapsed, "stream": False, "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens})
 
 # 3. POST /v1/messages
-print(f"[3/3] POST {base_url}/v1/messages")
+if not json_output:
+    print(f"[3/3] POST {base_url}/v1/messages")
 anthropic_payload = {
     "model": model_id,
     "max_tokens": 512,
@@ -216,10 +316,19 @@ ant_tps = (
 ant_preview = " ".join(ant_text.split())
 if len(ant_preview) > 160:
     ant_preview = ant_preview[:157] + "..."
-print(
-    f"  PASS: HTTP {status}, elapsed={ant_elapsed:.2f}s, "
-    f"output_tokens={output_tokens}{ant_tps}"
-)
-print(f"  Reply: {ant_preview}")
-print("ALL CHECKS PASSED")
+if not json_output:
+    print(
+        f"  PASS: HTTP {status}, elapsed={ant_elapsed:.2f}s, "
+        f"output_tokens={output_tokens}{ant_tps}"
+    )
+    print(f"  Reply: {ant_preview}")
+results.append({"endpoint": "/v1/messages", "status": status, "elapsed": ant_elapsed, "output_tokens": output_tokens})
+
+if not json_output:
+    print("ALL CHECKS PASSED")
+
+if json_output:
+    import sys
+    json.dump({"base_url": base_url, "results": results}, sys.stdout, separators=(',', ':'))
+    sys.stdout.write('\n')
 PY
