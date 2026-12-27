@@ -15,6 +15,7 @@ bash tests/smoke_test.sh
 
 ## Checklist
 
+- [ ] I have starred this repository (required by [`.github/workflows/star-check.yml`](.github/workflows/star-check.yml))
 - [ ] Changes target `main` and stay focused on a single issue or improvement
 - [ ] `bash -n ./*.sh tests/*.sh` and `bash tests/smoke_test.sh` pass
 - [ ] Loopback-only (`127.0.0.1`) bindings, `COLAB_CLI_ASSIGN_RETRIES=0`, and hard-stop guards remain intact
