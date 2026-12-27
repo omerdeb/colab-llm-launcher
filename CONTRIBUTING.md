@@ -2,6 +2,10 @@
 
 Thanks for contributing to `colab-llm-launcher`.
 
+## Before You Contribute (Star Requirement)
+
+All pull requests target the `main` branch. Before opening an external pull request, please **star this repository** on GitHub — external pull requests are automatically checked by [`.github/workflows/star-check.yml`](.github/workflows/star-check.yml) (`star-check`).
+
 ## Offline Checks (No Colab Account or GPU Required)
 
 CI runs on every push to `main` and every pull request via `.github/workflows/ci.yml`. Before opening a PR, run the exact same checks locally:
