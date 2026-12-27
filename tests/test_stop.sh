@@ -46,4 +46,35 @@ rc=0
 COLAB_BIN="/nonexistent/colab-cli" "$S" --session "ci-no-pid-$$" --port 19101 --tunnel-only >/dev/null 2>&1 || rc=$?
 [[ "$rc" == "0" ]] || { echo "FAIL --tunnel-only no PID file -> exit $rc" >&2; exit 1; }
 
+
+# Session name validation (#20)
+expect_exit 2 --tunnel-only --session ""
+expect_exit 2 --tunnel-only --session "../x"
+expect_exit 2 --tunnel-only --session "a/b"
+expect_exit 2 --tunnel-only --session "a b"
+rc=0; SESSION="" "$S" --tunnel-only --port 59996 >/dev/null 2>&1 || rc=$?
+[[ "$rc" == "2" ]] || { echo "FAIL empty SESSION env -> exit $rc (expected 2)" >&2; exit 1; }
+rc=0; "$S" --tunnel-only --session dev.v1-test --port 59996 >/dev/null 2>&1 || rc=$?
+[[ "$rc" == "0" ]] || { echo "FAIL valid session dev.v1-test -> exit $rc (expected 0)" >&2; exit 1; }
+
+# Regex escape (#20): session 'a.b' must not match a process for 'aXb',
+# but must match (and stop) a process for 'a.b' itself.
+if command -v pgrep >/dev/null 2>&1; then
+  bash -c 'exec -a "ProxyCommand=colab ssh --proxy-mode -s aXb -i key" sleep 10' &
+  other_pid=$!
+  sleep 0.2
+  "$S" --tunnel-only --session "a.b" --port 59995 >/dev/null 2>&1
+  kill -0 "$other_pid" 2>/dev/null || { echo "FAIL session a.b killed unrelated aXb process" >&2; exit 1; }
+  kill "$other_pid" 2>/dev/null || true
+  bash -c 'exec -a "ProxyCommand=colab ssh --proxy-mode -s a.b -i key" sleep 10' &
+  own_pid=$!
+  sleep 0.2
+  "$S" --tunnel-only --session "a.b" --port 59995 >/dev/null 2>&1
+  if kill -0 "$own_pid" 2>/dev/null; then
+    echo "FAIL session a.b did not stop its own process" >&2
+    kill "$own_pid" 2>/dev/null || true
+    exit 1
+  fi
+fi
+
 echo "test_stop.sh ok"

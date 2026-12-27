@@ -2,7 +2,7 @@
 set -euo pipefail
 
 COLAB_BIN="${COLAB_BIN:-$HOME/.local/bin/colab}"
-SESSION="${SESSION:-glm53-own}"
+SESSION="${SESSION-glm53-own}"
 LOCAL_PORT="${LOCAL_PORT:-18100}"
 TUNNEL_ONLY=0
 
@@ -47,6 +47,15 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if ! [[ "$SESSION" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "[stop] Invalid --session '${SESSION}'. Allowed characters: letters, digits, '.', '_' and '-'" >&2
+  exit 2
+fi
+
+# Session names may contain '.', which must not act as a regex wildcard
+# when matching tunnel processes (session 'a.b' must not match 'aXb').
+# Validation above restricts the charset, so '.' is the only metacharacter.
+SESSION_RE="${SESSION//./\\.}"
 
 if ! [[ "$LOCAL_PORT" =~ ^[0-9]+$ ]] || (( LOCAL_PORT < 1 || LOCAL_PORT > 65535 )); then
   echo "[stop] Invalid local port: ${LOCAL_PORT}" >&2
@@ -95,11 +104,11 @@ done
 while IFS= read -r spid; do
   [[ -n "$spid" ]] || continue
   [[ "$spid" == "$$" || "$spid" == "$PPID" ]] && continue
-  if ps -p "$spid" -o args= 2>/dev/null | grep -qE -- "-s ${SESSION}([[:space:]]|$)"; then
+  if ps -p "$spid" -o args= 2>/dev/null | grep -qE -- "-s ${SESSION_RE}([[:space:]]|$)"; then
     echo "[stop] Killing stray tunnel process PID ${spid}..."
     kill_pid_tree "$spid"
   fi
-done < <(pgrep -f "ProxyCommand=.*ssh --proxy-mode -s ${SESSION}([[:space:]]|$)" 2>/dev/null || true)
+done < <(pgrep -f "ProxyCommand=.*ssh --proxy-mode -s ${SESSION_RE}([[:space:]]|$)" 2>/dev/null || true)
 
 if (( TUNNEL_ONLY == 1 )); then
   echo "[stop] Tunnel-only mode: local tunnels stopped; Colab session '${SESSION}' left running."

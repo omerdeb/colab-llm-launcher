@@ -16,7 +16,7 @@ CTX="auto"
 ABLATION="auto"
 LOCAL_PORT="${LOCAL_PORT:-18100}"
 REMOTE_PORT="${REMOTE_PORT:-8090}"
-SESSION="${SESSION:-glm53-own}"
+SESSION="${SESSION-glm53-own}"
 HIGH_MEM=0
 BG_MODE=0
 
@@ -130,6 +130,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if ! [[ "$SESSION" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "[launch] Invalid --session '${SESSION}'. Allowed characters: letters, digits, '.', '_' and '-'" >&2
+  exit 2
+fi
 
 case "${GPU^^}" in
   AUTO) GPU="auto" ;;
